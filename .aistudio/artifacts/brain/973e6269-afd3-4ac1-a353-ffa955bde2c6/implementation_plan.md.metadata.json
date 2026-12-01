@@ -1,0 +1,6 @@
+{
+  "summary":  "Updated implementation plan for HydroTrace adding a live NASA Water Data AR Viewfinder (location + camera + 360° compass overlay showing high vs. low water levels around the user) alongside multimodal Gemini diagnostics, interactive treatment simulation, and Google Maps/Firestore watershed reporting.",
+  "updatedAt":  "2026-11-28T07:55:53.346771932Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

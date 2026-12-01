@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Citizen scientist or steward profile storing cumulative verification and reporting counts.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "reportsSubmitted": {
+          "type": "integer"
+        },
+        "verificationsLogged": {
+          "type": "integer"
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "reportsSubmitted", "verificationsLogged", "joinedAt", "updatedAt"]
+    },
+    "WaterReport": {
+      "title": "WaterReport",
+      "description": "Geotagged community water quality, leak, algal bloom, or verified clean water source report.",
+      "type": "object",
+      "properties": {
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["contamination", "pipe_leak", "algal_bloom", "safe_source"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["safe", "advisory", "critical"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["reported", "verified", "mitigated"]
+        },
+        "latitude": {
+          "type": "number"
+        },
+        "longitude": {
+          "type": "number"
+        },
+        "locationLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "estimatedMetricLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "nasaWetnessContext": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "verificationCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "category",
+        "title",
+        "description",
+        "severity",
+        "status",
+        "latitude",
+        "longitude",
+        "locationLabel",
+        "estimatedMetricLabel",
+        "nasaWetnessContext",
+        "verificationCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReportVerification": {
+      "title": "ReportVerification",
+      "description": "Immutable per-user confirmation record preventing duplicate verifications on a water report.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "verifierUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["reportId", "verifierUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and steward activity totals."
+    },
+    "/waterReports/{reportId}": {
+      "schema": { "$ref": "#/entities/WaterReport" },
+      "description": "Public watershed diagnostic reports pinned to geographic coordinates."
+    },
+    "/waterReports/{reportId}/verifications/{verifierUid}": {
+      "schema": { "$ref": "#/entities/ReportVerification" },
+      "description": "Per-user atomic verification records linked to parent water reports."
+    }
+  }
+}

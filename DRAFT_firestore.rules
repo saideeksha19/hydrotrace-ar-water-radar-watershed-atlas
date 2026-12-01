@@ -1,0 +1,232 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'reportsSubmitted',
+          'verificationsLogged',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'reportsSubmitted',
+          'verificationsLogged',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.reportsSubmitted is int
+        && data.reportsSubmitted >= 0
+        && data.verificationsLogged is int
+        && data.verificationsLogged >= 0
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWaterReport(data) {
+      return data.keys().hasAll([
+          'authorUid',
+          'authorName',
+          'category',
+          'title',
+          'description',
+          'severity',
+          'status',
+          'latitude',
+          'longitude',
+          'locationLabel',
+          'estimatedMetricLabel',
+          'nasaWetnessContext',
+          'verificationCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid',
+          'authorName',
+          'category',
+          'title',
+          'description',
+          'severity',
+          'status',
+          'latitude',
+          'longitude',
+          'locationLabel',
+          'estimatedMetricLabel',
+          'nasaWetnessContext',
+          'verificationCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.category in ['contamination', 'pipe_leak', 'algal_bloom', 'safe_source']
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 120
+        && data.description is string
+        && data.description.size() >= 5
+        && data.description.size() <= 600
+        && data.severity in ['safe', 'advisory', 'critical']
+        && data.status in ['reported', 'verified', 'mitigated']
+        && data.latitude is number
+        && data.latitude >= -90
+        && data.latitude <= 90
+        && data.longitude is number
+        && data.longitude >= -180
+        && data.longitude <= 180
+        && data.locationLabel is string
+        && data.locationLabel.size() >= 2
+        && data.locationLabel.size() <= 120
+        && data.estimatedMetricLabel is string
+        && data.estimatedMetricLabel.size() >= 1
+        && data.estimatedMetricLabel.size() <= 80
+        && data.nasaWetnessContext is string
+        && data.nasaWetnessContext.size() <= 160
+        && data.verificationCount is int
+        && data.verificationCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerification(data, reportId, verifierUid) {
+      return data.keys().hasAll(['reportId', 'verifierUid', 'createdAt'])
+        && data.keys().hasOnly(['reportId', 'verifierUid', 'createdAt'])
+        && isValidId(data.reportId)
+        && data.reportId == reportId
+        && isValidId(data.verifierUid)
+        && data.verifierUid == verifierUid
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().reportsSubmitted == 0
+        && incoming().verificationsLogged == 0
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'reportsSubmitted',
+          'verificationsLogged',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /waterReports/{reportId} {
+      allow get: if isValidId(reportId);
+      allow list: if resource.data.status in ['reported', 'verified', 'mitigated'];
+      allow create: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidWaterReport(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().status == 'reported'
+        && incoming().verificationCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(reportId)
+        && isValidWaterReport(incoming())
+        && existing().status != 'mitigated'
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().verificationCount == existing().verificationCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'description',
+              'severity',
+              'status',
+              'estimatedMetricLabel',
+              'updatedAt'
+            ])
+          )
+          ||
+          (
+            incoming().verificationCount == existing().verificationCount + 1
+            && (incoming().status == existing().status || incoming().status == 'verified')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'verificationCount',
+              'status',
+              'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/waterReports/$(reportId)/verifications/$(request.auth.uid))
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
+        && existing().authorUid == request.auth.uid;
+
+      match /verifications/{verifierUid} {
+        allow get: if isVerifiedUser()
+          && isValidId(reportId)
+          && isValidId(verifierUid)
+          && request.auth.uid == verifierUid;
+        allow list: if isVerifiedUser() && resource.data.verifierUid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(reportId)
+          && isValidId(verifierUid)
+          && request.auth.uid == verifierUid
+          && isValidVerification(incoming(), reportId, verifierUid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/waterReports/$(reportId))
+          && getAfter(/databases/$(database)/documents/waterReports/$(reportId)).data.verificationCount
+             == get(/databases/$(database)/documents/waterReports/$(reportId)).data.verificationCount + 1;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

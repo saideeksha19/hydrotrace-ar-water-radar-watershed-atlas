@@ -1,0 +1,6 @@
+{
+  "name": "HydroTrace — AR Water Radar & Watershed Atlas",
+  "description": "UN SDG 6 platform combining live GPS and camera AR water-level visualization using NASA hydrology data, multimodal AI water and leak diagnostics, an interactive WHO treatment simulator, and a real-time watershed reporting map.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
