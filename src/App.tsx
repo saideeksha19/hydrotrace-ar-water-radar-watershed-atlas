@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { Compass, FlaskConical, LogIn, LogOut, MapPin, ScanEye, Sparkles } from 'lucide-react';
-import { ArWaterRadar } from './components/ArWaterRadar';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FieldVisionLab } from './components/FieldVisionLab';
 import { ScrollStoryLanding } from './components/ScrollStoryLanding';
-import { TreatmentSimulator } from './components/TreatmentSimulator';
-import { WatershedMap } from './components/WatershedMap';
+
+const ArWaterRadar = lazy(() =>
+  import('./components/ArWaterRadar').then((module) => ({ default: module.ArWaterRadar }))
+);
+const FieldVisionLab = lazy(() =>
+  import('./components/FieldVisionLab').then((module) => ({ default: module.FieldVisionLab }))
+);
+const TreatmentSimulator = lazy(() =>
+  import('./components/TreatmentSimulator').then((module) => ({ default: module.TreatmentSimulator }))
+);
+const WatershedMap = lazy(() =>
+  import('./components/WatershedMap').then((module) => ({ default: module.WatershedMap }))
+);
 import {
   buildDemoRadarData,
   DEMO_USER,
@@ -317,52 +326,60 @@ function HydroTraceWorkspace() {
             </div>
           )}
 
-          {activeTab === 'radar' && (
-            <ArWaterRadar
-              activeLat={activeLat}
-              activeLng={activeLng}
-              activeLocationLabel={activeLocationLabel}
-              radarData={radarData}
-              radarLoading={radarLoading}
-              radarError={radarError}
-              onChangeCoordinates={handleChangeCoordinates}
-              onRetryFetch={(force?: boolean) => void fetchNasaRadar(activeLat, activeLng, Boolean(force))}
-              onCaptureToLab={handleCaptureToLab}
-              demoMode={demoState.enabled}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="p-8 text-sm text-[#2c4434]" role="status">
+                Loading workspace...
+              </div>
+            }
+          >
+            {activeTab === 'radar' && (
+              <ArWaterRadar
+                activeLat={activeLat}
+                activeLng={activeLng}
+                activeLocationLabel={activeLocationLabel}
+                radarData={radarData}
+                radarLoading={radarLoading}
+                radarError={radarError}
+                onChangeCoordinates={handleChangeCoordinates}
+                onRetryFetch={(force?: boolean) => void fetchNasaRadar(activeLat, activeLng, Boolean(force))}
+                onCaptureToLab={handleCaptureToLab}
+                demoMode={demoState.enabled}
+              />
+            )}
 
-          {activeTab === 'lab' && (
-            <FieldVisionLab
-              capturedImageDataUrl={capturedImageDataUrl}
-              capturedNasaSummary={capturedNasaSummary}
-              activeLat={activeLat}
-              activeLng={activeLng}
-              activeLocationLabel={activeLocationLabel}
-              onPublishToMap={handlePublishToMap}
-              demoMode={demoState.enabled}
-            />
-          )}
+            {activeTab === 'lab' && (
+              <FieldVisionLab
+                capturedImageDataUrl={capturedImageDataUrl}
+                capturedNasaSummary={capturedNasaSummary}
+                activeLat={activeLat}
+                activeLng={activeLng}
+                activeLocationLabel={activeLocationLabel}
+                onPublishToMap={handlePublishToMap}
+                demoMode={demoState.enabled}
+              />
+            )}
 
-          {activeTab === 'simulator' && <TreatmentSimulator />}
+            {activeTab === 'simulator' && <TreatmentSimulator />}
 
-          {activeTab === 'map' && (
-            <WatershedMap
-              user={user}
-              activeLat={activeLat}
-              activeLng={activeLng}
-              activeLocationLabel={activeLocationLabel}
-              draftFromLab={draftFromLab}
-              onClearDraft={() => setDraftFromLab(null)}
-              onRequireSignIn={handleSignIn}
-              demoMode={demoState.enabled}
-              demoReports={demoState.reports}
-              demoVerifications={demoState.verifications}
-              onDemoReportSubmit={handleDemoSubmitReport}
-              onDemoReportVerify={handleDemoVerifyReport}
-              onDemoReportMitigate={handleDemoMitigateReport}
-            />
-          )}
+            {activeTab === 'map' && (
+              <WatershedMap
+                user={user}
+                activeLat={activeLat}
+                activeLng={activeLng}
+                activeLocationLabel={activeLocationLabel}
+                draftFromLab={draftFromLab}
+                onClearDraft={() => setDraftFromLab(null)}
+                onRequireSignIn={handleSignIn}
+                demoMode={demoState.enabled}
+                demoReports={demoState.reports}
+                demoVerifications={demoState.verifications}
+                onDemoReportSubmit={handleDemoSubmitReport}
+                onDemoReportVerify={handleDemoVerifyReport}
+                onDemoReportMitigate={handleDemoMitigateReport}
+              />
+            )}
+          </Suspense>
         </div>
       </ScrollStoryLanding>
 
