@@ -208,6 +208,7 @@ service cloud.firestore {
         );
       allow delete: if isVerifiedUser()
         && isValidId(reportId)
+        && existing().status != 'mitigated'
         && existing().authorUid == request.auth.uid;
 
       match /verifications/{verifierUid} {
