@@ -192,19 +192,15 @@ export function buildDemoRadarData(lat: number, lng: number): NasaWaterRadarData
       99
     );
     const precipMm7d = Number((unit(lat, lng, 80 + index) * 28).toFixed(1));
-    const riverDischargeM3s =
-      unit(lat, lng, 90 + index) > 0.35
-        ? Number((3 + unit(lat, lng, 100 + index) * 110).toFixed(1))
-        : null;
+    const riverDischargeM3s: number | null = null;
     const score = clamp(
       Math.round(
-        sectorProfile * 0.6 +
+        sectorProfile * 0.65 +
           sectorRoot * 0.25 +
-          precipMm7d * 0.15 +
-          (riverDischargeM3s === null ? 0 : Math.min(12, Math.log10(riverDischargeM3s + 1) * 6))
+          sectorSurface * 0.1
       ),
-      1,
-      99
+      0,
+      100
     );
     const state: WaterLevelState =
       sectorProfile >= 62 ? 'high' : sectorProfile < 40 ? 'low' : 'normal';
@@ -224,7 +220,7 @@ export function buildDemoRadarData(lat: number, lng: number): NasaWaterRadarData
       precipMm7d,
       anomalyVsNormalPct: sectorProfile - climatologyNormalPct,
       deltaVsCenterPct: sectorProfile - profileWetnessPct,
-      elevationM: Math.round(10 + unit(lat, lng, 110 + index) * 640),
+      elevationM: null,
       riverDischargeM3s,
       waterFinderScore: score,
       waterLevelState: state,
@@ -259,8 +255,8 @@ export function buildDemoRadarData(lat: number, lng: number): NasaWaterRadarData
     center: {
       lat,
       lng,
-      elevationM: Math.round(10 + unit(lat, lng, 12) * 640),
-      riverDischargeM3s: Number((6 + unit(lat, lng, 13) * 120).toFixed(1)),
+      elevationM: null,
+      riverDischargeM3s: null,
       surfaceWetnessPct,
       rootWetnessPct,
       profileWetnessPct,

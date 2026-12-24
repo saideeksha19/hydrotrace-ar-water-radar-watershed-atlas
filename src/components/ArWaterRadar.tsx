@@ -40,7 +40,6 @@ type ArFilterType = 'terrain' | 'lens' | 'horizon';
 type WaterColorTier = 'more_water' | 'high_water' | 'medium';
 
 interface WaterBandMetric {
-  depthMeters: number;
   moistureIndexPct: number;
   waterScore: number;
   tier: WaterColorTier;
@@ -51,7 +50,6 @@ interface WaterBandMetric {
   rgbaGlow: string;
   hudTextClass: string;
   lightTextClass: string;
-  relativeDepthPct: number;
 }
 
 const CARDINAL_TICKS = [
@@ -79,9 +77,9 @@ function headingToCardinal(deg: number): string {
 }
 
 /**
- * Maps real NASA land hydrology telemetry to the user's 3-color underground filter scale:
- * - Red (#EF4444): More Water (peak groundwater / river recharge & highest moisture)
- * - Green (#22C55E): High Water (strong subsurface reserve)
+ * Maps real NASA land hydrology telemetry to the user's 3-color soil-moisture visualization scale:
+ * - Red (#EF4444): High Soil Moisture
+ * - Green (#22C55E): Elevated modelled soil moisture
  * - Yellow (#EAB308): Medium (moderate / lower ground moisture)
  */
 function computeWaterBandMetric(params: {
@@ -98,14 +96,6 @@ function computeWaterBandMetric(params: {
       params.rootWetnessPct * 0.25 +
       params.surfaceWetnessPct * 0.1
   );
-  const dischargeReduction =
-    params.riverDischargeM3s !== null && params.riverDischargeM3s > 12
-      ? Math.min(3.2, Math.log10(params.riverDischargeM3s) * 1.15)
-      : 0;
-  const rawDepth =
-    46 * Math.pow(Math.max(0.02, 1 - moistureIndexPct / 100), 1.42) - dischargeReduction;
-  const depthMeters = Number(Math.max(1.0, Math.min(45.0, rawDepth)).toFixed(1));
-  const relativeDepthPct = Math.min(100, Math.max(5, Math.round((depthMeters / 45) * 100)));
   const score = params.waterFinderScore ?? moistureIndexPct;
   const peakScore = params.maxScoreInBasin ?? 70;
 
@@ -120,40 +110,35 @@ function computeWaterBandMetric(params: {
 
   if (isMoreWater) {
     return {
-      depthMeters,
       moistureIndexPct,
       waterScore: score,
       tier: 'more_water',
-      tierLabel: 'More Water',
-      symbol: '▲',
+      tierLabel: 'High Soil Moisture',
+      symbol: 'â–²',
       hex: '#EF4444',
       rgbaFill: 'rgba(239, 68, 68, 0.36)',
       rgbaGlow: 'rgba(248, 113, 113, 0.85)',
       hudTextClass: 'text-red-400',
       lightTextClass: 'text-red-700',
-      relativeDepthPct,
     };
   }
 
   if (isHighWater) {
     return {
-      depthMeters,
       moistureIndexPct,
       waterScore: score,
       tier: 'high_water',
-      tierLabel: 'High Water',
-      symbol: '●',
+      tierLabel: 'Elevated Soil Moisture',
+      symbol: '▲',
       hex: '#22C55E',
       rgbaFill: 'rgba(34, 197, 94, 0.34)',
       rgbaGlow: 'rgba(74, 222, 128, 0.85)',
       hudTextClass: 'text-green-400',
       lightTextClass: 'text-green-700',
-      relativeDepthPct,
     };
   }
 
   return {
-    depthMeters,
     moistureIndexPct,
     waterScore: score,
     tier: 'medium',
@@ -164,13 +149,12 @@ function computeWaterBandMetric(params: {
     rgbaGlow: 'rgba(250, 204, 21, 0.82)',
     hudTextClass: 'text-yellow-300',
     lightTextClass: 'text-amber-700',
-    relativeDepthPct,
   };
 }
 
 /**
  * Circularly interpolates NASA land-water metrics for any continuous 0..360 degree heading
- * so the underground terrain filter shifts smoothly at 60fps without snapping.
+ * so the soil-moisture visualization shifts smoothly at 60fps without snapping.
  */
 function interpolateNasaAtAngle(
   sectors: NasaSectorNode[],
@@ -183,13 +167,13 @@ function interpolateNasaAtAngle(
       rootWetnessPct: 50,
       surfaceWetnessPct: 50,
       waterFinderScore: 50,
-      elevationM: 250,
-      riverDischargeM3s: 0,
+      elevationM: null,
+      riverDischargeM3s: null,
       metric: computeWaterBandMetric({
         surfaceWetnessPct: 50,
         rootWetnessPct: 50,
         profileWetnessPct: 50,
-        riverDischargeM3s: 0,
+        riverDischargeM3s: null,
         waterLevelState: 'normal',
         waterFinderScore: 50,
         maxScoreInBasin,
@@ -212,12 +196,14 @@ function interpolateNasaAtAngle(
   const rootWetnessPct = Math.round(a.rootWetnessPct * (1 - s) + b.rootWetnessPct * s);
   const surfaceWetnessPct = Math.round(a.surfaceWetnessPct * (1 - s) + b.surfaceWetnessPct * s);
   const waterFinderScore = Math.round(a.waterFinderScore * (1 - s) + b.waterFinderScore * s);
-  const elevA = a.elevationM ?? 200;
-  const elevB = b.elevationM ?? 200;
-  const elevationM = Math.round(elevA * (1 - s) + elevB * s);
-  const discA = a.riverDischargeM3s ?? 0;
-  const discB = b.riverDischargeM3s ?? 0;
-  const riverDischargeM3s = Number((discA * (1 - s) + discB * s).toFixed(1));
+  const elevationM =
+    a.elevationM !== null && b.elevationM !== null
+      ? Math.round(a.elevationM * (1 - s) + b.elevationM * s)
+      : null;
+  const riverDischargeM3s =
+    a.riverDischargeM3s !== null && b.riverDischargeM3s !== null
+      ? Number((a.riverDischargeM3s * (1 - s) + b.riverDischargeM3s * s).toFixed(1))
+      : null;
   const dominantState = s < 0.5 ? a.waterLevelState : b.waterLevelState;
 
   return {
@@ -239,7 +225,7 @@ function interpolateNasaAtAngle(
   };
 }
 
-/** Smooth RGB interpolation across Yellow (Medium) -> Green (High Water) -> Red (More Water) */
+/** Smooth RGB interpolation across Yellow (Moderate Soil Moisture) -> Green (Elevated Soil Moisture) -> Red (High Soil Moisture) */
 function sampleFilterRgb(moistureScore: number, maxScore: number): [number, number, number] {
   const norm = Math.max(0, Math.min(1, (moistureScore - 26) / Math.max(25, maxScore - 22)));
   // 0.0 -> Yellow (234, 179, 8)
@@ -557,26 +543,34 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
       if (hudHeadingTextRef.current) {
         hudHeadingTextRef.current.textContent = `${String(Math.round(heading)).padStart(3, '0')}° ${headingToCardinal(heading)}`;
       }
-      if (hudDepthTextRef.current && data) {
-        hudDepthTextRef.current.textContent = `~${centerSample.metric.depthMeters}m`;
+      if (hudDepthTextRef.current) {
+        hudDepthTextRef.current.textContent =
+          data && sectors.length > 0
+            ? `Moisture index ${centerSample.metric.moistureIndexPct}/100`
+            : 'Moisture index unavailable';
       }
-      if (hudTierBadgeRef.current && data) {
-        hudTierBadgeRef.current.textContent = centerSample.metric.tierLabel.toUpperCase();
-        hudTierBadgeRef.current.style.backgroundColor = centerSample.metric.hex;
-        hudTierBadgeRef.current.style.color =
-          centerSample.metric.tier === 'medium' ? '#0F172A' : '#FFFFFF';
+      if (hudTierBadgeRef.current) {
+        if (data && sectors.length > 0) {
+          hudTierBadgeRef.current.textContent = centerSample.metric.tierLabel.toUpperCase();
+          hudTierBadgeRef.current.style.backgroundColor = centerSample.metric.hex;
+          hudTierBadgeRef.current.style.color =
+            centerSample.metric.tier === 'medium' ? '#0F172A' : '#FFFFFF';
+        } else {
+          hudTierBadgeRef.current.textContent = 'SCANNING';
+          hudTierBadgeRef.current.style.backgroundColor = '#475569';
+          hudTierBadgeRef.current.style.color = '#FFFFFF';
+        }
       }
-      if (hudVerdictTextRef.current && data) {
+      if (hudVerdictTextRef.current && data && sectors.length > 0) {
         const bestDeg = data.waterFinderSummary.bestBearingDeg;
         const delta = normalizeAngleDelta(bestDeg, heading);
         if (Math.abs(delta) <= 22) {
-          hudVerdictTextRef.current.textContent = `Aiming at ${centerSample.metric.tierLabel} zone (${centerSample.profileWetnessPct}% NASA deep land water · ~${centerSample.metric.depthMeters}m)`;
+          hudVerdictTextRef.current.textContent = `Aiming at ${centerSample.metric.tierLabel} zone (${centerSample.profileWetnessPct}% modelled soil-profile wetness)`;
         } else {
           const dirWord = delta > 0 ? 'RIGHT' : 'LEFT';
-          hudVerdictTextRef.current.textContent = `${centerSample.metric.tierLabel} ahead (${centerSample.profileWetnessPct}%) · Turn ${dirWord} ${Math.abs(Math.round(delta))}° to ${data.waterFinderSummary.bestCardinal} for peak water`;
+          hudVerdictTextRef.current.textContent = `${centerSample.metric.tierLabel} ahead (${centerSample.profileWetnessPct}%) · Turn ${dirWord} ${Math.abs(Math.round(delta))}° to ${data.waterFinderSummary.bestCardinal} for the highest modelled soil-moisture score`;
         }
       }
-
       if (!data || sectors.length === 0) {
         ctx.restore();
         return;
@@ -594,7 +588,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
         ctx.fillStyle = lensGrad;
         ctx.fillRect(0, 0, width, height);
 
-        // Horizontal aquifer depth contours over lower camera ground
+        // Horizontal soil-moisture contours over lower camera ground
         ctx.lineWidth = 1.25;
         for (let i = 1; i <= 5; i++) {
           const y = horizonY + ((height - horizonY) * i) / 5.5;
@@ -616,7 +610,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
         }
       }
 
-      // 2. Underground Terrain Wireframe + Subsurface Strata Filter (Default)
+      // 2. Soil-Moisture Wireframe + Subsurface Strata Filter (Default)
       if (mode === 'terrain') {
         const cols = 24;
         const rows = 8;
@@ -653,8 +647,10 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
             const spread = 0.85 + persp * 0.42;
             const px = width * 0.5 + (cs.fracX - 0.5) * width * spread;
 
-            // Terrain + underground aquifer relief driven by real NASA elevation & water score
-            const elevFactor = Math.max(-18, Math.min(18, (cs.samp.elevationM - 250) / 35));
+            // Terrain + modelled soil-moisture relief driven by real NASA elevation & water score
+            const elevFactor = cs.samp.elevationM === null
+              ? 0
+              : Math.max(-18, Math.min(18, (cs.samp.elevationM - 250) / 35));
             const waterDip = ((cs.samp.waterFinderScore - 45) / 55) * 18;
             const microRidge =
               Math.sin(cs.bearing * 0.22 + depthFrac * 4.5) * 6 * (0.3 + persp * 0.7);
@@ -665,7 +661,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
           gridPts.push(rowArr);
         }
 
-        // Fill translucent color terrain quads (Red = More Water, Green = High Water, Yellow = Medium)
+        // Fill translucent color terrain quads (Red = High Soil Moisture, Green = Elevated Modelled Soil Moisture, Yellow = Moderate Soil Moisture)
         for (let r = 0; r < rows; r++) {
           const alpha = 0.14 + (r / rows) * 0.24;
           for (let c = 0; c < cols; c++) {
@@ -689,7 +685,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
           }
         }
 
-        // Glowing underground water-table core ribbon at bottom cross-section
+        // Glowing soil-moisture visualization ribbon at bottom cross-section
         const bottomRow = gridPts[rows];
         ctx.beginPath();
         bottomRow.forEach((pt, idx) => {
@@ -729,7 +725,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
         const isBest = data.waterFinderSummary.bestCardinal === sec.cardinal;
         const markerY = horizonY - 10;
 
-        // Vertical drop-tether down into the underground terrain mesh
+        // Vertical visualization tether into the soil-moisture terrain mesh
         ctx.beginPath();
         ctx.moveTo(px, markerY + 8);
         ctx.lineTo(px, markerY + 42);
@@ -753,7 +749,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
         ctx.fill();
 
         // Compact label pill above horizon
-        const tag = `${sec.cardinal} · ~${band.depthMeters}m`;
+        const tag = `${sec.cardinal} · Index ${band.moistureIndexPct}/100`;
         ctx.font = '600 11px "JetBrains Mono", monospace';
         const textW = ctx.measureText(tag).width;
         const boxW = textW + 14;
@@ -876,7 +872,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
     if (!ctx) return;
 
     const nasaSummary = radarData
-      ? `NASA Deep Ground Moisture ${radarData.center.profileWetnessPct}%, Root-Zone ${radarData.center.rootWetnessPct}%, Best Water Vector ${radarData.waterFinderSummary.bestCardinal} (${radarData.waterFinderSummary.bestProfileWetnessPct}%)`
+      ? `NASA Modelled Soil-Profile Moisture ${radarData.center.profileWetnessPct}%, Root-Zone ${radarData.center.rootWetnessPct}%, Best Water Vector ${radarData.waterFinderSummary.bestCardinal} (${radarData.waterFinderSummary.bestProfileWetnessPct}%)`
       : 'NASA telemetry pending';
 
     if (cameraActive && videoRef.current && videoRef.current.readyState >= 2) {
@@ -907,7 +903,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
   }, [radarData, selectedCardinal]);
 
   const centerDepth = useMemo(() => {
-    if (!radarData) return null;
+    if (!radarData || radarData.sectors.length === 0) return null;
     return computeWaterBandMetric({
       surfaceWetnessPct: radarData.center.surfaceWetnessPct,
       rootWetnessPct: radarData.center.rootWetnessPct,
@@ -965,14 +961,14 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
               UN SDG 6.1 &amp; 6.4 · Real-Time NASA Land Water Filter · Zero-Latency Camera AR
             </p>
             <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-[#0F172A]">
-              AR Groundwater Radar &amp; Camera Filter
+              AR Soil-Moisture Visualization &amp; Camera Filter
             </h1>
             <p className="text-sm text-[#475569] leading-relaxed">
               Point your camera or pan across the landscape to view real NASA subsurface land
               moisture rendered directly underground:{' '}
-              <strong className="text-red-700">Red = More Water</strong>,{' '}
-              <strong className="text-green-700">Green = High Water</strong>,{' '}
-              <strong className="text-amber-700">Yellow = Medium</strong>.
+              <strong className="text-red-700">Red = High Soil Moisture</strong>,{' '}
+              <strong className="text-green-700">Green = Elevated Modelled Soil Moisture</strong>,{' '}
+              <strong className="text-amber-700">Yellow = Moderate Soil Moisture</strong>.
             </p>
           </div>
 
@@ -1174,10 +1170,10 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
               </div>
             )}
 
-            {/* 60fps Hardware Canvas AR Underground Terrain & Color Filter */}
+            {/* 60fps Hardware Canvas AR Soil-Moisture & Color Filter */}
             <canvas
               ref={arCanvasRef}
-              aria-label="Real-time NASA underground terrain AR camera filter"
+              aria-label="NASA soil-moisture visualization AR camera filter"
               className="absolute inset-0 w-full h-full pointer-events-none z-[4]"
             />
 
@@ -1192,7 +1188,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                 </span>
                 <span ref={hudVerdictTextRef} className="truncate font-medium text-slate-100">
                   {radarData
-                    ? `Peak water in ${radarData.waterFinderSummary.bestCardinal} (${radarData.waterFinderSummary.bestProfileWetnessPct}%)`
+                    ? `Highest modelled soil moisture in ${radarData.waterFinderSummary.bestCardinal} (${radarData.waterFinderSummary.bestProfileWetnessPct}%)`
                     : 'Loading NASA land hydrology…'}
                 </span>
               </div>
@@ -1212,7 +1208,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
               <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/55">
                 <div className="bg-slate-900/95 border border-white/20 rounded-xl px-5 py-4 flex items-center gap-3 text-white text-sm">
                   <Loader2 className="w-4 h-4 animate-spin text-sky-400" />
-                  <span>Syncing NASA land groundwater layers…</span>
+                  <span>Syncing NASA land soil-moisture data…</span>
                 </div>
               </div>
             )}
@@ -1243,7 +1239,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                     ref={hudDepthTextRef}
                     className="font-mono font-semibold tabular-nums text-white"
                   >
-                    {centerDepth ? `~${centerDepth.depthMeters}m` : '—'}
+                    {centerDepth ? `${centerDepth.moistureIndexPct}/100` : '—'}
                   </span>
                 </div>
                 <div>
@@ -1267,8 +1263,8 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                 >
                   {(
                     [
-                      { id: 'terrain', label: 'Underground Terrain' },
-                      { id: 'lens', label: 'Aquifer Filter' },
+                      { id: 'terrain', label: 'Soil-Moisture' },
+                      { id: 'lens', label: 'Soil-Moisture Filter' },
                       { id: 'horizon', label: 'Horizon Only' },
                     ] as const
                   ).map((mode) => (
@@ -1311,21 +1307,21 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
             </div>
           </div>
 
-          {/* 3-Color Underground Terrain Legend (Red = More Water, Green = High Water, Yellow = Medium) */}
+          {/* 3-Color Soil-Moisture Legend (Red = High Soil Moisture, Green = Elevated Modelled Soil Moisture, Yellow = Moderate Soil Moisture) */}
           <div className="bg-white border-t border-[#D8E0E8] px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1.5 text-[11px] font-mono text-[#475569]">
-            <span className="font-medium text-[#0F172A]">Underground Filter Key:</span>
+            <span className="font-medium text-[#0F172A]">Soil-Moisture Filter Key:</span>
             <div className="flex flex-wrap items-center gap-5">
               <span className="inline-flex items-center gap-2 text-red-700 font-semibold">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#EF4444] inline-block" />
-                Red = More Water (Peak Reserve)
+                Red = Higher Modelled Soil Moisture
               </span>
               <span className="inline-flex items-center gap-2 text-green-700 font-semibold">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E] inline-block" />
-                Green = High Water
+                Green = Elevated Modelled Soil Moisture
               </span>
               <span className="inline-flex items-center gap-2 text-amber-700 font-semibold">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#EAB308] inline-block" />
-                Yellow = Medium
+                Yellow = Moderate Soil Moisture
               </span>
             </div>
           </div>
@@ -1376,7 +1372,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-xs font-mono text-[#475569]">
-                  NASA GROUNDWATER &amp; DRAINAGE VERDICT
+                  NASA SOIL-MOISTURE &amp; DRAINAGE INDICATORS
                 </p>
                 <h2 className="text-lg font-serif font-semibold text-[#0F172A] mt-0.5">
                   Where Water Can Be Found
@@ -1490,7 +1486,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                 if (compassLayerMode === 'surface') return sec.surfaceWetnessPct;
                 if (compassLayerMode === 'root') return sec.rootWetnessPct;
                 if (compassLayerMode === 'depth') {
-                  return Math.max(8, Math.round(100 - (dm.depthMeters / 45) * 85));
+                  return dm.moistureIndexPct;
                 }
                 return sec.profileWetnessPct;
               };
@@ -1660,7 +1656,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                             className="fill-[#0F172A] text-[13px] font-mono font-semibold"
                           >
                             {compassLayerMode === 'depth'
-                              ? `~${activeEntry.metric.depthMeters}m`
+                              ? `Index ${activeEntry.metric.moistureIndexPct}/100`
                               : `${getSectorValue(activeEntry.sector, activeEntry.metric)}%`}
                           </text>
                           <text
@@ -1726,7 +1722,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                               {val}%
                             </span>
                             <span className={`w-14 text-right tabular-nums ${metric.lightTextClass}`}>
-                              ~{metric.depthMeters}m
+                              Index {metric.moistureIndexPct}/100
                             </span>
                           </button>
                         );
@@ -1738,7 +1734,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                     <div className="bg-[#F7F9FB] border border-[#E2E8F0] rounded-lg p-2.5">
                       <div className="flex items-center gap-1.5 text-xs font-medium text-red-700">
                         <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>More Water (Red)</span>
+                        <span>High Soil Moisture (Red)</span>
                       </div>
                       <p className="text-sm font-mono font-semibold tabular-nums text-[#0F172A] mt-1">
                         {moreWaterZones.length > 0
@@ -1774,14 +1770,14 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                   </p>
                   <h3 className="text-sm font-semibold text-[#0F172A] mt-0.5">
                     {selectedDepth.tier === 'more_water'
-                      ? 'Peak Groundwater & Recharge Zone'
+                      ? 'Highest Modelled Soil-Moisture Zone'
                       : selectedDepth.tier === 'high_water'
-                        ? 'High Subsurface Water Reserve'
+                        ? 'Elevated Modelled Soil Moisture'
                         : 'Moderate Land Moisture Zone'}
                   </h3>
                 </div>
                 <span className={`text-xs font-mono font-semibold ${selectedDepth.lightTextClass}`}>
-                  ~{selectedDepth.depthMeters} m depth
+                  Relative index {selectedDepth.moistureIndexPct}/100
                 </span>
               </div>
 
@@ -1802,7 +1798,7 @@ export const ArWaterRadar: React.FC<ArWaterRadarProps> = ({
                   <span className="block text-[10px] font-mono text-[#475569]">RUNOFF</span>
                   <span className="text-sm font-mono font-semibold tabular-nums text-[#0F172A]">
                     {selectedSector.riverDischargeM3s !== null
-                      ? `${selectedSector.riverDischargeM3s} m³/s`
+                      ? `${selectedSector.riverDischargeM3s} mÂ³/s`
                       : '—'}
                   </span>
                 </div>

@@ -158,7 +158,7 @@ export const ScrollStoryLanding: React.FC<ScrollStoryLandingProps> = ({
     const runoff = radarData?.center.riverDischargeM3s;
     return [
       { left: '12%', top: '58%', label: 'Root-zone moisture', value: `${rootPct}% GWETROOT` },
-      { left: '33%', top: '41%', label: 'Deep groundwater', value: `${profPct}% GWETPROF` },
+      { left: '33%', top: '41%', label: 'Deep soil moisture', value: `${profPct}% GWETPROF` },
       { left: '70%', top: '66%', label: 'WHO turbidity limit', value: '< 1.0 NTU' },
       {
         left: '83%',
@@ -821,7 +821,7 @@ export const ScrollStoryLanding: React.FC<ScrollStoryLandingProps> = ({
             <div className="ht-hud">
               <span className="ht-hud-cross" aria-hidden="true" />
               <span className="ht-hud-brackets" aria-hidden="true" />
-              <span className="ht-chip">AQUIFER RADAR</span>
+              <span className="ht-chip">SOIL-MOISTURE RADAR</span>
               <pre>
                 {`LAT  ${formatCoord(activeLat, 'N', 'S')}\nLON ${formatCoord(activeLng, 'E', 'W')}\n${
                   radarData
@@ -837,7 +837,7 @@ export const ScrollStoryLanding: React.FC<ScrollStoryLandingProps> = ({
             </div>
 
             <div className="ht-caption">
-              Real-time groundwater &amp; watershed
+              NASA soil-moisture &amp; watershed indicators
               <br />
               insights. Powered by NASA MERRA-2,
               <br />
@@ -881,7 +881,7 @@ export const ScrollStoryLanding: React.FC<ScrollStoryLandingProps> = ({
                 ))}
               </h2>
               <p ref={visionSubRef}>
-                Camera-guided AR groundwater detection and
+                Camera-guided AR soil-moisture visualization and
                 <br />
                 WHO water diagnostics built for every community.
               </p>

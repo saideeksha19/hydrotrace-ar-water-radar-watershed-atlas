@@ -1,4 +1,4 @@
-﻿import dotenv from 'dotenv';
+import dotenv from 'dotenv';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -296,10 +296,7 @@ app.get('/api/nasa/water-radar', async (req: Request, res: Response) => {
           ? Math.min(18, Math.round(Math.log10(hydro.riverDischargeM3s) * 8))
           : 0;
 
-      const waterFinderScore = Math.min(
-        100,
-        Math.round(profileWetnessPct * 0.65 + rootWetnessPct * 0.25 + elevDropBonus + dischargeBonus)
-      );
+      const waterFinderScore = hasLandData ? Math.min(100, Math.round(profileWetnessPct * 0.65 + rootWetnessPct * 0.25 + elevDropBonus + dischargeBonus)) : 0;
 
       return {
         cardinal: vec.cardinal,
@@ -325,12 +322,19 @@ app.get('/api/nasa/water-radar', async (req: Request, res: Response) => {
       };
     });
 
-    const sortedBest = [...sectors].sort((a, b) => b.waterFinderScore - a.waterFinderScore);
+    const observedSectors = sectors.filter((sector) => sector.hasLandData);
+    if (observedSectors.length === 0) {
+      res.status(422).json({
+        error: 'No valid NASA land-moisture observations are available for the surrounding sectors.',
+      });
+      return;
+    }
+    const sortedBest = [...observedSectors].sort((a, b) => b.waterFinderScore - a.waterFinderScore);
     const best = sortedBest[0];
-    const driest = sortedBest[sortedBest.length - 1];
+    const driest = [...observedSectors].sort((a, b) => a.profileWetnessPct - b.profileWetnessPct)[0];
 
     const reasonParts: string[] = [
-      `${best.profileWetnessPct}% deep-profile ground moisture`,
+      `${best.profileWetnessPct}% modelled soil-profile wetness`,
     ];
     if (best.riverDischargeM3s !== null && best.riverDischargeM3s > 5) {
       reasonParts.push(`${best.riverDischargeM3s} mÂ³/s basin runoff`);
@@ -348,10 +352,10 @@ app.get('/api/nasa/water-radar', async (req: Request, res: Response) => {
     const centerProfPct = Math.round(latestProf * 100);
     const localVerdict =
       centerProfPct >= 62
-        ? `Strong local groundwater saturation (${centerProfPct}% deep profile) â€” shallow aquifer recharge is active here.`
+        ? `High modelled soil moisture (${centerProfPct}% profile wetness). This is not a measured groundwater level or proof of aquifer recharge.`
         : centerProfPct >= 40
-          ? `Moderate local subsurface moisture (${centerProfPct}% deep profile) â€” look toward lower valley channels or ${best.cardinal} sector.`
-          : `Low local ground moisture (${centerProfPct}% deep profile) â€” water reserves are stressed here; orient toward ${best.cardinal} (${best.bearingDeg}Â°) for highest recharge.`;
+          ? `Moderate modelled soil moisture (${centerProfPct}% profile wetness). Verify local water conditions with field measurements.`
+          : `Low modelled soil moisture (${centerProfPct}% profile wetness). This does not prove depleted groundwater. ${best.cardinal} has the highest observed sector moisture score in this assessment.`;
 
     const payload = {
       source: 'NASA POWER Free Open API (MERRA-2 / GEOS-IT)',
@@ -668,7 +672,10 @@ app.post('/api/watershed/briefing', async (req: Request, res: Response) => {
     res.json({
       locationQuery,
       briefingText,
-      sources: []
+      sources: [],
+      verificationStatus: "UNVERIFIED",
+      generatedBy: "Groq AI",
+      disclaimer: "AI-generated regional information. Not independently verified against live public advisories."
     });
 
   } catch (error) {

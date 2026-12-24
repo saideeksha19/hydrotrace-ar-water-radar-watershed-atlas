@@ -34,7 +34,19 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               {
-                name: 'firebase',
+                name: 'firebase-auth',
+                test: /node_modules\/(?:firebase\/auth|@firebase\/auth|@firebase\/auth-interop-types)\//,
+              },
+              {
+                name: 'firebase-firestore',
+                test: /node_modules\/(?:firebase\/firestore|@firebase\/firestore|@firebase\/persistent-stream|@firebase\/webchannel-wrapper)\//,
+              },
+              {
+                name: 'firebase-core',
+                test: /node_modules\/(?:firebase\/app|@firebase\/app|@firebase\/component|@firebase\/logger|@firebase\/util|@firebase\/installations|@firebase\/analytics-interop-types)\//,
+              },
+              {
+                name: 'firebase-other',
                 test: /node_modules\/(?:firebase|@firebase)\//,
               },
               {
@@ -58,7 +70,7 @@ export default defineConfig(() => {
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modifyâ€”file watching is disabled to prevent flickering during agent edits.
+      // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
